@@ -1,0 +1,39 @@
+# Caddyfile — automatic HTTPS for Violet Monitoring.
+#
+# Caddy obtains and renews a Let's Encrypt certificate for your domain on its
+# own, terminates TLS, and reverse-proxies to the dashboard container. It also
+# sets X-Forwarded-Proto: https, which the panel reads to mark the login
+# session cookie Secure.
+#
+# The domain comes from the VIOLET_DOMAIN environment variable (supplied by
+# docker-compose.https.yml). For the certificate to issue, that domain's DNS
+# must point at this server and ports 80 + 443 must be reachable from the
+# internet.
+
+# Optional: uncomment and set an email to receive certificate-expiry notices
+# from Let's Encrypt. Renewal is automatic either way, so this is not required.
+# {
+# 	email you@example.com
+# }
+
+{$VIOLET_DOMAIN} {
+	# DoS backstop: reject request bodies larger than any legitimate upload.
+	# The app enforces the precise per-file limit (VIOLET_FILES_MAX_MB, 100 MB
+	# default); raise this if you raise that.
+	request_body {
+		max_size 200MB
+	}
+
+	# The dashboard container, reached by its Compose service name on the
+	# internal network (it listens on 3000 inside the container).
+	reverse_proxy web:3000
+
+	encode zstd gzip
+
+	# Sensible security headers for a self-hosted panel.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

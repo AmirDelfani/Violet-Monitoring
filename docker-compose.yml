@@ -1,0 +1,86 @@
+# Violet Monitoring — full stack: the dashboard + its metrics agent.
+# `web` reaches `violet-agent` over the internal network only; the agent is
+# never published to the host. One command brings up everything:
+#
+#   docker compose up -d --build
+#
+# Then open http://localhost:3000
+
+services:
+  violet-agent:
+    build: ./violet-agent
+    image: violet-monitoring/agent:local
+    container_name: violet-agent
+    hostname: ${MONITOR_HOSTNAME:-violet-host}
+    restart: unless-stopped
+    # NOTE: no `ports:` — the agent is internal-only (reachable as
+    # http://violet-agent:19999 from the web service). Keep it off the host.
+    cap_add:
+      - SYS_PTRACE
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - agent-lib:/var/lib/netdata
+      - agent-cache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /var/log:/host/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:19999/api/v1/info"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build: .
+    image: violet-monitoring/web:local
+    container_name: violet-web
+    restart: unless-stopped
+    environment:
+      # Always talk to the bundled agent; persist alert state on a volume.
+      # (Values here win over .env, so VIOLET_AGENT_URL can't be overridden.)
+      - VIOLET_AGENT_URL=http://violet-agent:19999
+      - VIOLET_STATE_DIR=/app/.violet-state
+      - PROJECTS_ROOT=/host/opt
+      - DOCKER_SOCKET=/var/run/docker.sock
+      - VIOLET_FILES_ROOT=${VIOLET_FILES_ROOT:-/host/opt}
+      - VIOLET_FILES_PUBLIC_ROOT=${VIOLET_FILES_PUBLIC_ROOT:-/opt}
+    # Optional settings — access code, notifications, files root, domain, etc. —
+    # are read from a git-ignored `.env` beside this file (see .env.example).
+    # Requires Docker Compose v2.24+.
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    # The Files tab can upload into host /opt. Override WEB_USER=1001:1001 if
+    # you prefer a non-root container and have granted that UID write access.
+    user: "${WEB_USER:-0:0}"
+    volumes:
+      # Persist learned alert baselines across `docker compose up --build` /
+      # restarts. The stock Docker stack serves host /opt in the Files tab as
+      # /opt, while the named violet-files volume stays available for
+      # deployments that override VIOLET_FILES_ROOT back to /app/.violet-files.
+      - violet-files:/app/.violet-files
+      - violet-state:/app/.violet-state
+      # Host /opt for the Projects page and Files manager.
+      - ${VIOLET_FILES_HOST_PATH:-/opt}:/host/opt:rw
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    group_add:
+      - "${DOCKER_GID:-0}"
+    depends_on:
+      violet-agent:
+        condition: service_healthy
+
+volumes:
+  agent-lib:
+  agent-cache:
+  violet-files:
+  violet-state:

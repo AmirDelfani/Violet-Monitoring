@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ *
+ * Source design tokens — Violet Monitoring.
+ * Plain custom properties (distinct from Tailwind's color keys) so they
+ * can be overridden at runtime by [data-theme] / [data-accent] on <html>.
+ * The "@theme inline" block below maps each into Tailwind's color system,
+ * so utilities resolve through var() to these values. Components and inline
+ * styles reference the same --bg / --accent / ... names.
+ * ------------------------------------------------------------------ */
+
+/* Decoy: the production CSS optimizer (Lightning CSS) strips the FIRST
+   custom-property :root[...] rule it encounters, merging it into Tailwind's
+   generated :root. This sacrificial block absorbs that so the real dark/light
+   token blocks below survive intact. Do not remove. */
+:root[data-theme="_seed"] {
+  --vm-seed: 1;
+}
+
+/* Mode tokens (dark). */
+:root[data-theme="dark"] {
+  --bg: #070a10;
+  --bg-soft: #0c111a;
+  --surface: #111827;
+  --surface-2: #182233;
+  --border: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.22);
+  --content: #e8eef7;
+  --muted: #93a4ba;
+  --faint: #5b6b80;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --crit: #fb7185;
+}
+
+/* Mode tokens (light). */
+:root[data-theme="light"] {
+  --bg: #f5f7fb;
+  --bg-soft: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef2f8;
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --content: #0f172a;
+  --muted: #475569;
+  --faint: #94a3b8;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --crit: #e11d48;
+}
+
+/* Accent overrides (data-accent is always set on <html>). */
+:root[data-accent="violet"] {
+  --accent: #a78bfa;
+  --accent-2: #22d3ee;
+}
+:root[data-accent="cyan"] {
+  --accent: #22d3ee;
+  --accent-2: #a78bfa;
+}
+:root[data-accent="emerald"] {
+  --accent: #34d399;
+  --accent-2: #22d3ee;
+}
+:root[data-accent="amber"] {
+  --accent: #fbbf24;
+  --accent-2: #f472b6;
+}
+:root[data-accent="rose"] {
+  --accent: #fb7185;
+  --accent-2: #a78bfa;
+}
+
+/* Map source tokens into Tailwind's color system (utilities resolve via var). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-soft: var(--bg-soft);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-content: var(--content);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-crit: var(--crit);
+
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(1000px 520px at 100% 0%, color-mix(in oklab, var(--accent-2) 14%, transparent), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--content);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+
+/* Keyframes */
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); }
+  70% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* Utilities */
+@utility panel {
+  position: relative;
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--content) 2%, transparent), transparent 40%),
+    linear-gradient(180deg, var(--surface) 0%, var(--bg-soft) 100%);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 0 color-mix(in oklab, var(--content) 3%, transparent) inset,
+    0 12px 30px -18px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
+}
+
+@utility bg-grid {
+  background-image: radial-gradient(color-mix(in oklab, var(--muted) 16%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
+}
+
+@utility shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+@utility shimmer-sweep {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--muted) 14%, transparent), transparent);
+  animation: shimmer 1.6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

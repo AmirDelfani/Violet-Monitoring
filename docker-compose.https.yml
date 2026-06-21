@@ -1,0 +1,47 @@
+# HTTPS overlay — puts Caddy in front of the dashboard with automatic
+# Let's Encrypt certificates. Use it ON TOP of the base compose file:
+#
+#   VIOLET_DOMAIN=monitor.example.com \
+#     docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#
+# (or just `./run.sh https` — it sets this up for you.)
+#
+# Requirements:
+#   - VIOLET_DOMAIN's DNS A/AAAA record points at THIS server.
+#   - Ports 80 and 443 are reachable from the internet (Caddy needs 80 to
+#     solve the ACME challenge, 443 to serve traffic).
+#   - Docker Compose v2.24+ (for the `!reset` tag below).
+#
+# Set the access code too, so the panel is locked even before TLS: put
+#   VIOLET_AUTH_CODE=... in the .env file beside the compose files (the base
+#   docker-compose.yml loads it into the web container).
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: violet-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      - VIOLET_DOMAIN=${VIOLET_DOMAIN:?set VIOLET_DOMAIN to your panel's domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # persisted certs — survives restarts (avoids ACME rate limits)
+      - caddy-config:/config
+    depends_on:
+      - web
+
+  web:
+    # Behind Caddy the dashboard is reached over the internal network as
+    # web:3000; drop the host port publish so 3000 isn't exposed to the
+    # internet (which would bypass HTTPS). `!reset` clears the base file's
+    # `ports:` during merge (Compose v2.24+). The base file already loads .env
+    # and persists volumes, so nothing else to add here.
+    ports: !reset []
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -10,6 +10,7 @@
 import "server-only";
 import { readdirSync, statSync } from "node:fs";
 import { request as httpRequest } from "node:http";
+import { clearTimeout, setTimeout } from "node:timers";
 import { DATA_SOURCE, AGENT_BASE_URL, USE_MOCK } from "./config";
 import { mockData, mockDisks, mockInfo } from "./mock";
 import { applyIncidentToSeries, applyIncidentToDisks } from "./incident";
@@ -58,9 +59,9 @@ interface ServiceUsage extends ProjectUsage {
   key: string;
 }
 
-async function liveFetch<T>(path: string): Promise<T> {
+async function liveFetch<T>(path: string, timeoutMs = LIVE_TIMEOUT_MS): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), LIVE_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(`${AGENT_BASE_URL}${path}`, {
       signal: ctrl.signal,
@@ -395,8 +396,41 @@ function toInt(v: string | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+const CHARTS_PATH = "/api/v1/charts";
+const CHARTS_SHARE_MS = 40;
+const PENDING_CHARTS = Symbol.for("violet.agent.pendingCharts");
+type ChartRequests = {
+  [PENDING_CHARTS]?: { response: Promise<AgentChartsResponse>; shareUntil: number };
+};
+
 async function getLiveCharts(): Promise<AgentChartsResponse> {
-  return liveFetch<AgentChartsResponse>("/api/v1/charts");
+  // Next.js routes can load separate copies of this module in one process.
+  const requests = globalThis as ChartRequests;
+  const pending = requests[PENDING_CHARTS];
+  const started = performance.now();
+  if (pending) {
+    const waitMs = pending.shareUntil - started;
+    if (waitMs <= 0) return liveFetch<AgentChartsResponse>(CHARTS_PATH);
+
+    // A slow or failed shared read gives each caller time for its own attempt.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), waitMs);
+    });
+    const shared = await Promise.race([pending.response.catch(() => undefined), wait]).finally(() => {
+      clearTimeout(timer);
+    });
+    if (shared !== undefined) return shared;
+    const remaining = Math.max(1, LIVE_TIMEOUT_MS - (performance.now() - started));
+    return liveFetch<AgentChartsResponse>(CHARTS_PATH, remaining);
+  }
+
+  // Share only the active fetch and JSON parse. The next poll reads fresh data.
+  const request = liveFetch<AgentChartsResponse>(CHARTS_PATH).finally(() => {
+    requests[PENDING_CHARTS] = undefined;
+  });
+  requests[PENDING_CHARTS] = { response: request, shareUntil: started + CHARTS_SHARE_MS };
+  return request;
 }
 
 async function resolveLiveChart(chart: string): Promise<string> {

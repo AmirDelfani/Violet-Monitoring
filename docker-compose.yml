@@ -13,6 +13,11 @@ services:
     container_name: violet-agent
     hostname: ${MONITOR_HOSTNAME:-violet-host}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "1g"
+        max-file: "2"
     # NOTE: no `ports:` — the agent is internal-only (reachable as
     # http://violet-agent:19999 from the web service). Keep it off the host.
     cap_add:
